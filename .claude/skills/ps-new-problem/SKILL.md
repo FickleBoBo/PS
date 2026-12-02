@@ -1,11 +1,11 @@
 ---
 name: ps-new-problem
-description: PS 알고리즘 문제풀이 레포에서 BOJ·프로그래머스·LeetCode·Codeforces 문제의 day_XX/{judge}_{id}/ 폴더와 언어별 보일러플레이트를 만든다(BOJ·프로그래머스·LeetCode 는 Java/C++/Python, 프로그래머스 SQL 문제는 `.sql` 하나, Codeforces 는 C++). 인자 없이 호출되면 현재 Chrome에 열려있는 문제 탭들을 자동으로 스캔해서 한번에 세팅한다. "새 문제 만들어줘", "문제 세팅해줘", "스캐폴드해줘" 같은 요청, 또는 특정 문제로 템플릿 요청 시 사용.
+description: PS 알고리즘 문제풀이 레포에서 BOJ·프로그래머스·LeetCode·Codeforces 문제의 day_XX/{judge}_{id}/ 폴더와 언어별 보일러플레이트를 만든다(BOJ·프로그래머스·LeetCode 는 Java/C++/Python, 프로그래머스 SQL 문제는 `.sql` 하나, Codeforces 는 C++). 새 달의 첫 실행이면 월 모듈(.iml)도 함께 만든다. 인자 없이 호출되면 현재 Chrome에 열려있는 문제 탭들을 자동으로 스캔해서 한번에 세팅한다. "새 문제 만들어줘", "문제 세팅해줘", "스캐폴드해줘" 같은 요청, 또는 특정 문제로 템플릿 요청 시 사용.
 ---
 
 # PS 문제 스캐폴딩 (BOJ · 프로그래머스 · LeetCode · Codeforces)
 
-문제 탐지, day_XX 결정, 시작 코드 fetch, 파일 생성을 `new-problem.py`가 전부 처리한다.
+문제 탐지, day_XX 결정, 시작 코드 fetch, 파일 생성, 월 모듈 세팅을 `new-problem.py`가 전부 처리한다.
 
 ## 실행
 
@@ -19,10 +19,14 @@ description: PS 알고리즘 문제풀이 레포에서 BOJ·프로그래머스·
   - BOJ = URL 이나 `boj:1000` (숫자만 주면 프로그래머스로 읽히므로 접두사가 필요하다)
   - 프로그래머스 = 숫자 (`42578`), LeetCode = slug (`two-sum`), Codeforces = `2148A` (대소문자 아무거나)
   - 모호하면 접두사: `boj:1000` `prms:42578` `leet:two-sum` `cofo:2148A`
-- 이번 달(`{year}-{month}`) 모듈(`.iml`)이 없으면 에러 종료 — `ps-new-month` 먼저 실행하라고 안내. `.iml` 은 있는데 `src/` 가 없으면(clone 직후) `src/` 를 만든다.
 - day_XX 번호 = **실행 시각의 '일'**(`date.today().day`, zero-pad). 같은 날 재실행하면 같은 `day_XX`에 누적된다. Claude가 계산하지 않는다.
 - 이미 있는 `{judge}_{id}/` 폴더는 건너뛴다(skipped 보고). **오늘 day_XX 안에서만** 검사하므로 예전 day의 같은 문제도 다시 만들 수 있다.
 - **git add/commit은 하지 않는다** — 스캐폴딩만. 풀이 커밋은 블로그 레포 담당(`PS/CLAUDE.md` 작업 범위 참조).
+
+## 월 모듈
+
+- 이번 달 `{year}-{month}/{year}-{month}.iml` 이 없으면 만들고 `.idea/modules.xml` 에 등록한다. `.idea/` 는 gitignore 대상이라 등록은 로컬에만 남는다.
+- 새로 만들면 `module:` 줄이 출력된다. `.iml` 이 커밋 전임을 알리고, 커밋 지시를 받으면 그 파일 하나만 `chore: {year}-{month} 모듈 세팅` 으로 커밋한다.
 
 ## 저지별 동작
 
@@ -47,4 +51,4 @@ description: PS 알고리즘 문제풀이 레포에서 BOJ·프로그래머스·
 - 지원 저지 탭이 하나도 없으면(또는 인자 파싱 실패) 에러 메시지 그대로 보고.
 - 특정 문제 fetch 실패(네트워크, 없는 slug/번호, LeetCode 프리미엄)는 그 문제만 `failed`로 보고하고 나머지는 정상 처리. 재시도 없음.
 - 종료 코드는 **전부 실패했을 때만** 1, 일부라도 생성되면 0 — 성공/실패는 stdout `created:` / stderr `failed:` 목록으로 판단.
-- day_XX 디렉터리는 하나라도 생성 성공했을 때만 만들어진다(전부 실패 시 빈 day 폴더 안 남음).
+- day_XX 디렉터리와 월 모듈은 하나라도 생성에 성공했을 때만 만들어진다(전부 실패하거나 건너뛰면 빈 폴더가 안 남음).

@@ -29,7 +29,7 @@ Co-Authored-By: Claude <모델명> <noreply@anthropic.com>
 
 ```
 feat(ps-audit): 날짜별 풀이 감사 스킬 추가
-fix(ps-new-month): 커밋 전 .iml 을 git add 해 pathspec 실패 방지
+fix(ps-new-problem): 연결 오류 처리와 slug 정규화
 docs: README 에 day_XX 넘버링 규칙 명시
 chore: ruff 설정을 line-length 120 으로 통일
 ```
@@ -48,7 +48,7 @@ chore: ruff 설정을 line-length 120 으로 통일
 
 ### scope (선택)
 
-특정 스킬 하나에 국한된 변경이면 소괄호로 스킬명을 넣는다 — `feat(ps-audit):`, `fix(ps-new-month):`.
+특정 스킬 하나에 국한된 변경이면 소괄호로 스킬명을 넣는다 — `feat(ps-audit):`, `fix(ps-new-problem):`.
 두 개 이상 걸치거나 레포 전반이면 scope 를 생략한다.
 
 ### 제목
@@ -73,10 +73,9 @@ Co-Authored-By: Claude <모델명> <noreply@anthropic.com>
 ## 커밋 · push 실행
 
 - **사용자가 "커밋해"라고 직접 말하기 전에는 `git commit` 을 절대 실행하지 않는다.** 컨벤션·설계안·diff 에 "OK", "좋다", "그렇게 하자" 라고 한 것은 *내용 승인*이지 커밋 지시가 아니다. 변경은 워킹트리에 두고, 커밋 메시지 초안까지만 제시한 뒤 멈춘다.
-  - **유일한 예외**: 커밋까지 정의된 스킬 스크립트 — `ps-new-month` 의 `chore: {year}-{month} 모듈 세팅` 커밋. 그 스킬을 호출한 것 자체가 커밋 지시이므로 스크립트가 커밋해도 위반이 아니다. 그 외 모든 커밋은 위 규칙 그대로.
 - **push 는 절대 하지 않는다.** 사용자가 시키지도 않고 위임하지도 않는다. Claude 는 `git push` 를 실행하지 않는다.
 
 ## 인프라 · CLI 명령
 
 읽기 전용 조회(`git status`, `ls`, `git log`)와 파일 편집은 Claude가 한다.
-스킬이 제공하는 셋업 스크립트(`new-month.sh` 등)는 스킬 지침대로 Claude가 실행한다.
+스킬이 제공하는 스크립트(`new-problem.py` 등)는 스킬 지침대로 Claude가 실행한다.

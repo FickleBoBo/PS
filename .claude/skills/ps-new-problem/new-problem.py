@@ -16,6 +16,8 @@
 프로그래머스·LeetCode 는 로그인 없이 공식 시작 코드를 받아온다.
 BOJ·Codeforces 는 시작 코드가 없어 네트워크 없이 고정 보일러플레이트를 찍는다.
 
+그 달의 모듈({year}-{month}.iml)이 없으면 함께 만들고 .idea/modules.xml 에 등록한다.
+
 git add/commit 은 하지 않는다 (실제로 풀고 나서 커밋하는 워크플로와 분리).
 """
 
@@ -310,6 +312,43 @@ int main() {
 """
 
 
+# --- 월 모듈 -----------------------------------------------------------------
+# 기존 달의 .iml 과 바이트 단위로 같다 — 파일 끝에 개행이 없다.
+IML_TMPL = """<?xml version="1.0" encoding="UTF-8"?>
+<module type="JAVA_MODULE" version="4">
+  <component name="NewModuleRootManager" inherit-compiler-output="true">
+    <exclude-output />
+    <content url="file://$MODULE_DIR$">
+      <sourceFolder url="file://$MODULE_DIR$/src" isTestSource="false" />
+    </content>
+    <orderEntry type="inheritedJdk" />
+    <orderEntry type="sourceFolder" forTests="false" />
+  </component>
+</module>"""
+
+
+def ensure_module(root: pathlib.Path, year_month: str) -> bool:
+    """월 모듈(.iml)이 없으면 만들고 IDE 에 등록한다. 새로 만들었으면 True."""
+    iml_rel = f"{year_month}/{year_month}.iml"
+    iml = root / iml_rel
+    if iml.is_file():
+        return False
+    iml.parent.mkdir(exist_ok=True)
+    iml.write_text(IML_TMPL, encoding="utf-8")
+
+    # .idea/ 는 gitignore 대상이라 등록은 로컬에만 남는다.
+    modules_xml = root / ".idea" / "modules.xml"
+    if not modules_xml.is_file():
+        print(f"warning: {modules_xml} 없음 — 모듈 등록 건너뜀", file=sys.stderr)
+        return True
+    xml = modules_xml.read_text(encoding="utf-8")
+    if f'/{iml_rel}"' not in xml:
+        path = f"$PROJECT_DIR$/{iml_rel}"
+        entry = f'      <module fileurl="file://{path}" filepath="{path}" />\n'
+        modules_xml.write_text(xml.replace("    </modules>", entry + "    </modules>"), encoding="utf-8")
+    return True
+
+
 # --- 스펙 처리 ---------------------------------------------------------------
 def process(spec: tuple, day_name: str, day_dir: pathlib.Path) -> tuple:
     """반환: (status, label, title|reason, files|None). status in {ok, skip, fail}."""
@@ -400,15 +439,10 @@ def main() -> None:
     root = repo_root()
     today = datetime.date.today()
     year_month = today.strftime("%Y-%m")
-    module_dir = root / year_month
-    src_dir = module_dir / "src"
-    if not (module_dir / f"{year_month}.iml").is_file():
-        sys.exit(f"error: {year_month} 모듈이 없음 — ps-new-month 먼저 실행 필요")
-    src_dir.mkdir(exist_ok=True)  # 빈 src/ 는 git 이 추적하지 않아 clone 직후엔 없다
 
     # day 번호 = 실행 시각의 '일'. 같은 날 재실행하면 같은 폴더에 누적되고, 안 푼 날은 자연히 건너뛴다.
     day_name = f"day_{today.day:02d}"
-    day_dir = src_dir / day_name
+    day_dir = root / year_month / "src" / day_name
 
     created: list[tuple[str, str | None]] = []
     skipped: list[str] = []
@@ -428,6 +462,8 @@ def main() -> None:
                 (pkg_dir / fname).write_text(content, encoding="utf-8")
             created.append((label, extra))
 
+    if created and ensure_module(root, year_month):
+        print(f"module: {year_month}/{year_month}.iml 생성 (커밋 전)")
     print(f"day: {day_name}")
     for label, title in created:
         print(f"  created: {label}" + (f"  ({title})" if title else ""))
