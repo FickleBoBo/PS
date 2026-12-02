@@ -27,6 +27,7 @@ import ast
 import builtins
 import glob
 import io
+import math
 import os
 import re
 import shutil
@@ -83,7 +84,7 @@ GAPS = {
     "6.3": "스트림 허용 범위, list.remove 혼동, 박싱 == (변수 타입이 필요해 일부만)",
     "7": "`input().rstrip()`, 출력 모으기 형태, import 표에 없는 모듈, 재귀 한도 필요 여부",
     "8.1": "표준 라이브러리 우선(직접 구현), 대소문자 변환, Codeforces 해시",
-    "8.3": "비교자 변수 이름 `cmp`·람다 인자 이름",
+    "8.3": "비교자 람다 인자 이름",
     "8.4": "직접 구현한 이분 탐색의 구간·`mid`·반환·함수 이름",
     "8.5": "문자열 순회, 테스트케이스 루프와 번호 `tc`",
     "8.6": "표준 템플릿(`gcd`·`lcm`, `failure`, `sieve`, `find`·`union`)과 같은 모양인지",
@@ -518,8 +519,9 @@ def r_constmix(ctx):
                     )
                     break
         if name.startswith("MAX_"):
+            assign = r"(?<![=<>!+\-*/%])=\s*" + name + r"\b(?=\s*(?:[,;]|$))"  # 덱 시작 위치 같은 단순 대입
             for ln, l in enumerate(ctx.lines, 1):
-                if ln != dl and re.search(r"\b" + name + r"\b", mask_sizes(ctx.lang, l, name)):
+                if ln != dl and re.search(r"\b" + name + r"\b", re.sub(assign, "=", mask_sizes(ctx.lang, l, name))):
                     res.append((ln, f"{name} 는 크기용: 순회·비교에는 입력 변수나 MAX 를 쓴다", True))
                     break
     return res
@@ -811,7 +813,7 @@ def r_namecase(ctx):
     for ln, l in enumerate(ctx.lines, 1):
         m = FUNC_DEF_RX.match(l)
         if m and SNAKE_RX.match(m.group(1)):
-            res.append((ln, f"함수 `{m.group(1)}`는 camelCase"))
+            res.append((ln, f"함수 `{m.group(1)}`는 camelCase (지문이 준 함수 이름이면 1.3 허용)", True))
     for ln, m in iter_decls(ctx):
         d = m.groupdict()
         name, mods, typ = d["name"], d["mods"], d["type"]
@@ -1102,11 +1104,21 @@ def r_jio(ctx):
     "루프 안 System.out 직접 출력 (6.1, 출력 호출이 100번 이하인지는 사람이 판정 → 후보)",
 )
 def r_jloopprint(ctx):
-    out, stack, pending = [], [], False
+    out, stack, pending = [], [], False  # stack 원소: 루프면 반복 수(모르면 inf), 아니면 None
+
+    def count(l):
+        m = re.match(r"\s*for\s*\(\s*int\s+(\w+)\s*=\s*(\d+)\s*;\s*\1\s*(<=?)\s*(\d+)\s*;\s*\1\+\+", l)
+        return int(m[4]) - int(m[2]) + (m[3] == "<=") if m else float("inf")
+
     for ln, l in enumerate(ctx.lines, 1):
         if LOOP_RE.match(l) or re.match(r"\s*do\b", l):
-            pending = True
-        if any(stack) and re.search(r"\bSystem\s*\.\s*out\s*\.\s*(?:println|print|printf)\s*\(", l):
+            pending = count(l)
+        loops = [c for c in stack if c is not None]
+        if (
+            loops
+            and math.prod(loops) > 100
+            and re.search(r"\bSystem\s*\.\s*out\s*\.\s*(?:println|print|printf)\s*\(", l)
+        ):
             nxt = nb(ctx.lines, ln - 1)
             if re.search(r"\b(?:return|break)\b", l) or (
                 nxt is not None and re.match(r"\s*(?:return|break)\b", ctx.lines[nxt])
@@ -1115,11 +1127,11 @@ def r_jloopprint(ctx):
             out.append((ln, "루프 안 직접 출력: 제약상 100번을 넘거나 상한을 모르면 StringBuilder 에 모아 낸다", True))
         for ch in l:
             if ch == "{":
-                stack.append(pending)
+                stack.append(None if pending is False else pending)
                 pending = False
             elif ch == "}" and stack:
                 stack.pop()
-            elif ch == ";" and pending and not stack:
+            elif ch == ";" and pending is not False and not stack:
                 pending = False
     return out
 
@@ -1266,7 +1278,7 @@ def r_alias(ctx):
     return grep(ctx, r"^\s*using\s+\w+\s*=|\btypedef\b|^\s*#\s*define\b", "타입 별칭/매크로 사용")
 
 
-@rule("c-const", "필수", ("cpp",), "const 는 스칼라 상수에만 (5.4)")
+@rule("c-const", "필수", ("cpp",), "const 는 스칼라 상수에만 (1.2)")
 def r_cconst(ctx):
     return grep(ctx, r"\bconst\s+(?:auto|[\w:<>,\s]+?)\s*&", "const 참조 인자/변수: auto& 로")
 
@@ -1386,7 +1398,7 @@ def r_charnul(ctx):
     return res
 
 
-@rule("c-readloop", "필수", ("cpp",), "원소 전체 입력은 for (int& x : v) (5.5)")
+@rule("c-readloop", "필수", ("cpp",), "vector 원소 전체 입력은 for (int& x : v) (5.5)")
 def r_readloop(ctx):
     res, L = [], ctx.lines
     one = re.compile(
@@ -1394,13 +1406,14 @@ def r_readloop(ctx):
     )
     src = "\n".join(L)
 
-    def char_rows(name):  # char grid[N][M] 의 행 입력(cin >> grid[i])은 원소 순회가 아니다
-        return re.search(r"\bchar\s+%s\s*\[[^\]]*\]\s*\[" % re.escape(name), src)
+    def is_vector(name):
+        decl = r"\bvector\s*<[^;{}=]*>\s*&?\s*(?:\w+\s*(?:\([^;]*?\))?\s*,\s*)*%s\b(?!\s*\[)"
+        return re.search(decl % re.escape(name), src)
 
     head = re.compile(r"\bfor\s*\(\s*int\s+(\w+)\s*=\s*0\s*;\s*\1\s*<\s*[\w.()+\-]+\s*;\s*\1\s*\+\+\s*\)\s*\{\s*$")
     for i, l in enumerate(L):
         mo = one.search(l)
-        if mo and char_rows(mo.group(2)):
+        if mo and not is_vector(mo.group(2)):
             continue
         if mo:
             res.append(
@@ -1419,7 +1432,7 @@ def r_readloop(ctx):
                 k is not None
                 and re.match(r"^\s*cin\s*>>\s*\w+\s*\[\s*%s\s*\]\s*;\s*$" % re.escape(m.group(1)), L[j])
                 and L[k].strip() == "}"
-                and not char_rows(re.match(r"\s*cin\s*>>\s*(\w+)", L[j]).group(1))
+                and is_vector(re.match(r"\s*cin\s*>>\s*(\w+)", L[j]).group(1))
             ):
                 res.append(
                     (
@@ -1554,13 +1567,29 @@ def r_pyloopprint(ctx):
                 for cur, nxt in zip(stmts, stmts[1:]):
                     if isinstance(nxt, ast.Break) and isinstance(cur, ast.Expr):
                         once.add(cur.value.lineno)
-    for loop in ast.walk(ctx.tree):
-        if not isinstance(loop, (ast.For, ast.AsyncFor, ast.While)):
-            continue
-        for stmt in loop.body + loop.orelse:
-            for n in ast.walk(stmt):
-                if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "print":
-                    seen.add(n.lineno)
+
+    def count(loop):  # 리터럴만으로 알 수 있는 반복 수, 모르면 inf
+        it = getattr(loop, "iter", None)
+        if isinstance(it, (ast.List, ast.Tuple)):
+            return len(it.elts)
+        if isinstance(it, ast.Call) and isinstance(it.func, ast.Name) and it.func.id == "range":
+            args = [py_literal_int(a) for a in it.args]
+            if args and None not in args:
+                return len(range(*args))
+        return float("inf")
+
+    def visit(node, total, inside):
+        if inside and total > 1000 and isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Name) and node.func.id == "print":
+                seen.add(node.lineno)
+        if isinstance(node, (ast.For, ast.AsyncFor, ast.While)):
+            for stmt in node.body + node.orelse:
+                visit(stmt, total * count(node), True)
+            return
+        for child in ast.iter_child_nodes(node):
+            visit(child, total, inside)
+
+    visit(ctx.tree, 1, False)
     seen -= once
     return [
         (ln, "루프 안 직접 출력: 지문 상한으로 1000줄을 넘으면 out 리스트에 모아 낸다", True) for ln in sorted(seen)
